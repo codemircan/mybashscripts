@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ╔══════════════════════════════════════════════════════════════╗
 # ║           AUTOMATE.SH — Linux Otomasyon Merkezi              ║
-# ║           by: codemircan | bash 5.x+                     ║
+# ║           by: hacker-toolkit | bash 5.x+                     ║
 # ╚══════════════════════════════════════════════════════════════╝
 # Kullanım: chmod +x automate.sh && ./automate.sh
 
@@ -538,4 +538,77 @@ module_sysreport() {
 
     # CPU
     local cpu_model cpu_usage
-    cpu_model=$(grep 'model name' 
+    cpu_model=$(grep 'model name' /proc/cpuinfo | head -1 | cut -d: -f2 | xargs)
+    cpu_usage=$(top -bn1 | grep 'Cpu(s)' | awk '{print $2}' | cut -d. -f1)
+    echo -e "  ${C}CPU Model   :${NC} $cpu_model"
+    echo -e "  ${C}CPU Kullanım:${NC} ${cpu_usage}%"
+
+    # RAM
+    local mem_total mem_used mem_free
+    mem_total=$(free -h | awk '/^Mem:/{print $2}')
+    mem_used=$(free -h | awk '/^Mem:/{print $3}')
+    mem_free=$(free -h | awk '/^Mem:/{print $4}')
+    echo -e "  ${C}RAM Toplam  :${NC} $mem_total  ${C}Kullanılan:${NC} $mem_used  ${C}Boş:${NC} $mem_free"
+
+    # Disk
+    echo -e "\n  ${W}Disk Durumu:${NC}"
+    df -h | grep -vE 'tmpfs|udev|loop' | awk 'NR>1{printf "  %-20s %6s / %-6s (%s kullanımda)\n", $6, $3, $2, $5}'
+
+    # Uptime
+    echo -e "\n  ${C}Çalışma Süresi:${NC} $(uptime -p)"
+    echo -e "  ${C}Hostname       :${NC} $(hostname -f 2>/dev/null || hostname)"
+    echo -e "  ${C}Kernel         :${NC} $(uname -r)"
+    echo -e "  ${C}Distro         :${NC} $(. /etc/os-release && echo "$PRETTY_NAME")"
+
+    # Ağ arayüzleri
+    echo -e "\n  ${W}Ağ Arayüzleri:${NC}"
+    ip -br addr show 2>/dev/null | grep -v '^lo' | awk '{printf "  %-12s %-10s %s\n", $1, $2, $3}'
+
+    # Son 5 login
+    echo -e "\n  ${W}Son Girişler:${NC}"
+    last -n 5 | head -5 | awk '{print "  " $0}'
+
+    log "Sistem raporu görüntülendi."
+    press_enter; main_menu
+}
+
+# ─── MODÜL 9: LOG ───────────────────────────────────────────────
+
+module_logs() {
+    print_header
+    echo -e "${W}📋 AUTOMATE.SH LOG${NC}\n"
+    echo -e "  ${DIM}Dosya: $LOG_FILE${NC}\n"
+
+    if [[ -f "$LOG_FILE" ]]; then
+        tail -30 "$LOG_FILE" | while IFS= read -r line; do
+            if [[ "$line" == *"ERROR"* ]]; then
+                echo -e "  ${R}$line${NC}"
+            elif [[ "$line" == *"WARN"* ]]; then
+                echo -e "  ${Y}$line${NC}"
+            elif [[ "$line" == *"OK"* ]]; then
+                echo -e "  ${G}$line${NC}"
+            else
+                echo -e "  ${DIM}$line${NC}"
+            fi
+        done
+        echo ""
+        confirm "Log dosyası temizlensin mi?" && > "$LOG_FILE" && success "Log temizlendi."
+    else
+        warn "Henüz log dosyası oluşmamış."
+    fi
+    press_enter; main_menu
+}
+
+# ─── BAŞLANGIÇ ───────────────────────────────────────────────────
+
+# Ctrl+C yakalama
+trap 'echo -e "\n\n${R}İptal edildi.${NC}\n"; exit 1' INT TERM
+
+# İlk çalıştırmada log dosyası oluştur
+touch "$LOG_FILE"
+log "=== automate.sh başlatıldı (v$SCRIPT_VERSION) ==="
+
+# Ana döngü
+while true; do
+    main_menu
+done
